@@ -136,7 +136,7 @@ def category_filter(key):
 film_info={}
 def screening(r,prefix):
     year=r['year'].split('.')[0] if r['year'] and r['category']!='Talk' else ''
-    caption=f"Festival Dec {int(r['date'][-2:])} · {label(r)}"
+    caption=f"Dec {int(r['date'][-2:])} · {label(r)}"
     if r['category']=='Talk':
         st.markdown('**'+r['title']+'** · Talk');st.caption(caption)
     else:
@@ -152,11 +152,10 @@ def screening(r,prefix):
         if planned:state['schedule'].remove(r['id']);save();st.rerun()
         else:act(r)
     st.divider()
-st.title('🎬 IFFK Planner');st.caption('30th IFFK · 12–19 December 2025 · Thiruvananthapuram · Festival days: 7 AM to 6:59 AM')
+st.title('🎬 IFFK Planner');st.caption('30th IFFK · 12–19 December 2025 · Thiruvananthapuram')
 if not store:
     st.warning('Guest mode: configure GitHub Secrets to retain your plan. Export a backup before leaving.')
 else:
-    st.caption('GitHub storage · shared public plan')
     if st.session_state.get('save_notice'):
         st.success(st.session_state.pop('save_notice'))
     if st.session_state.get('save_error'):
@@ -178,7 +177,7 @@ if 'undo' in st.session_state and st.button('Undo last addition'):
     state['schedule']=st.session_state.pop('undo');save();st.rerun()
 page=st.radio('View',['Festival','Watchlist','My schedule','Data & backup'],horizontal=True,label_visibility='collapsed')
 if page=='Festival':
-    day=st.selectbox('Festival day',['All days']+list(range(1,9)),index=1,format_func=lambda d:d if isinstance(d,str) else f'Day {d} · Dec {d+11}')
+    day=st.selectbox('Day',['All days']+list(range(1,9)),index=1,format_func=lambda d:d if isinstance(d,str) else f'Day {d} · Dec {d+11}')
     chosen=category_filter('festival_categories')
     venue=st.selectbox('Venue',['All venues']+sorted({r['venue'] for r in rows}))
     kind=st.selectbox('Programme type',['All programmes','Films','Talks']); query=st.text_input('Search film, talk or director'); only=st.checkbox('Watchlist only')
