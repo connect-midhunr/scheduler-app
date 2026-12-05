@@ -1,5 +1,6 @@
 import json,csv,os,hmac
 from copy import deepcopy
+from urllib.error import HTTPError, URLError
 from github_storage import GitHubPlanStore, StorageConflict
 from pathlib import Path
 from datetime import datetime
@@ -80,8 +81,17 @@ def save():
         st.session_state.save_notice='Saved to GitHub.'
     except StorageConflict:
         st.session_state.save_error='The GitHub plan changed or the write was rejected. Export your unsaved plan before reloading the latest version.'
-    except Exception:
-        st.session_state.save_error='GitHub save failed. Your changes remain in this session; retry or export a backup.'
+    except HTTPError as exc:
+        hints={401:'Token invalid or expired. Replace it in Streamlit Secrets.',
+               403:'Write forbidden. Check token Contents: Read and write permission, repository access, and branch rules.',
+               404:'Repository or file not accessible for writing. Check token repository access.',
+               429:'GitHub rate limit reached. Retry later.'}
+        hint=hints.get(exc.code,'GitHub rejected the request. Retry or check repository settings.')
+        st.session_state.save_error=f'GitHub save failed (HTTP {exc.code}). {hint} Your changes remain in this session; export a backup.'
+    except (URLError, TimeoutError):
+        st.session_state.save_error='GitHub network request failed or timed out. Retry or export a backup.'
+    except Exception as exc:
+        st.session_state.save_error=f'GitHub save failed ({type(exc).__name__}). Your changes remain in this session; retry or export a backup.'
 
 def fmt(v):return datetime.fromisoformat(v).strftime('%I:%M %p').lstrip('0')
 def label(r):return f"{fmt(r['start'])} – {fmt(r['end'])} · {r['venue']} · {r['runtime']} min"
