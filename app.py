@@ -2,12 +2,17 @@ import json,csv,os
 from pathlib import Path
 from datetime import datetime
 import streamlit as st
-from planner import add_screening
+from planner import add_screening, festival_date, festival_day
 st.set_page_config(page_title='IFFK Planner',page_icon='🎬',layout='centered')
 ROOT=Path(__file__).parent
 @st.cache_data
 def load():
-    with (ROOT/'data/screenings.csv').open(encoding='utf-8') as f:return list(csv.DictReader(f))
+    with (ROOT/'data/screenings.csv').open(encoding='utf-8') as f:
+        records=list(csv.DictReader(f))
+    for r in records:
+        r['date']=festival_date(r['start'])
+        r['day']=str(festival_day(r['start']))
+    return records
 rows=load(); by_id={r['id']:r for r in rows}; films={}
 for r in rows:films.setdefault(r['film_id'],[]).append(r)
 for group in films.values():group.sort(key=lambda r:r['start'])
@@ -46,13 +51,13 @@ def save():
         try:client.table('festival_plans').upsert({'user_id':uid,'data':state}).execute()
         except Exception as e:st.error(f'Cloud save failed. Export a backup: {e}')
 def fmt(v):return datetime.fromisoformat(v).strftime('%I:%M %p').lstrip('0')
-def label(r):return f"{fmt(r['start'])} – {fmt(r['end'])} · {r['venue']} · {r['runtime']} min"+(' · next calendar day' if r['start'][:10]!=r['date'] else '')
+def label(r):return f"{fmt(r['start'])} – {fmt(r['end'])} · {r['venue']} · {r['runtime']} min"+(f" · actual date Dec {int(r['start'][8:10])}" if r['start'][:10]!=r['date'] else '')
 def act(r):
     st.session_state.undo=list(state['schedule']); removed=add_screening(state,r,by_id);save()
     st.session_state.notice=('Replaced: '+', '.join(by_id[i]['title'] for i in removed) if removed else 'Added: '+r['title'])
     st.rerun()
 def screening(r,prefix):
-    st.markdown('**'+r['title']+'**'+(' · Talk' if r['category']=='Talk' else ''));st.caption(f"Dec {int(r['date'][-2:])} · {label(r)}")
+    st.markdown('**'+r['title']+'**'+(' · Talk' if r['category']=='Talk' else ''));st.caption(f"Festival Dec {int(r['date'][-2:])} · {label(r)}")
     a,b=st.columns(2)
     inwatch=r['film_id'] in state['watchlist']
     if a.button('Remove bookmark' if inwatch else '♡ Watchlist',key=prefix+'w'+r['id'],use_container_width=True):
@@ -65,7 +70,7 @@ def screening(r,prefix):
         else:act(r)
     if r['note']:st.caption(r['note'])
     st.divider()
-st.title('🎬 IFFK Planner');st.caption('30th IFFK · 12–19 December 2025 · Thiruvananthapuram')
+st.title('🎬 IFFK Planner');st.caption('30th IFFK · 12–19 December 2025 · Thiruvananthapuram · Festival days: 7 AM to 6:59 AM')
 if not uid:st.caption('Guest mode: changes stay in this browser session. Export a backup to retain or transfer them.')
 if st.session_state.get('notice'):
     st.info(st.session_state.pop('notice'))
