@@ -6,6 +6,8 @@ from pathlib import Path
 from datetime import datetime
 from html import escape
 from urllib.parse import quote, urlencode
+from concurrent.futures import ThreadPoolExecutor
+from film_metadata import resolve
 from categories import CATEGORY_NAMES, assign_categories, matches
 import streamlit as st
 from planner import add_screening, festival_date, festival_day
@@ -106,16 +108,41 @@ def load_metadata():
         return {r['film_id']:r for r in csv.DictReader(f)}
 
 catalogue=load_metadata()
+
+@st.cache_data(ttl=86400,show_spinner=False)
+def resolve_batch(keys):
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        return dict(zip((k[0] for k in keys),pool.map(lambda k: resolve(k[1],k[2]),keys)))
+
 def preload(records):
-    return catalogue
+    cache=st.session_state.setdefault('live_film_metadata',{})
+    pending={}
+    for r in records:
+        if r['category']=='Talk': continue
+        fid=r['film_id']
+        row=catalogue.get(fid,{})
+        if fid not in cache and not all(row.get(k) for k in ('imdb_url','letterboxd_url','poster_url')):
+            pending.setdefault(fid,(fid,r['title'],r['year'].split('.')[0]))
+    if pending:
+        with st.spinner('Loading film artwork...'):
+            cache.update(resolve_batch(tuple(sorted(pending.values()))))
+    return cache
 
 def metadata(r, year):
     row=catalogue.get(r['film_id'],{})
+    live=st.session_state.get('live_film_metadata',{}).get(r['film_id'],{})
     query=r['title'].split('/')[0].strip()+(' '+year if year else '')
-    return {'imdb':row.get('imdb_url') or 'https://www.imdb.com/find/?'+urlencode({'q':query,'s':'tt'}),
-            'letterboxd':row.get('letterboxd_url') or 'https://letterboxd.com/search/films/'+quote(query,safe='')+'/',
-            'poster':row.get('poster_url',''),
-            'matched':bool(row.get('imdb_url') and row.get('letterboxd_url'))}
+    imdb=row.get('imdb_url') or (live.get('imdb') if live.get('matched') else '')
+    letterboxd=row.get('letterboxd_url') or (live.get('letterboxd') if live.get('matched') else '')
+    # Do not combine a known stored IMDb identity with unrelated live artwork.
+    consistent=not row.get('imdb_url') or row['imdb_url']==live.get('imdb')
+    if not consistent:
+        imdb=row.get('imdb_url')
+        letterboxd=row.get('letterboxd_url')
+    return {'imdb':imdb or 'https://www.imdb.com/find/?'+urlencode({'q':query,'s':'tt'}),
+            'letterboxd':letterboxd or 'https://letterboxd.com/search/films/'+quote(query,safe='')+'/',
+            'poster':row.get('poster_url') or (live.get('poster','') if consistent else ''),
+            'matched':bool(imdb and letterboxd)}
 
 def film_card(r, year, caption):
     info=metadata(r,year)
