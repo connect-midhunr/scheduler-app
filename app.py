@@ -57,7 +57,8 @@ def act(r):
     st.session_state.notice=('Replaced: '+', '.join(by_id[i]['title'] for i in removed) if removed else 'Added: '+r['title'])
     st.rerun()
 def screening(r,prefix):
-    st.markdown('**'+r['title']+'**'+(' · Talk' if r['category']=='Talk' else ''));st.caption(f"Festival Dec {int(r['date'][-2:])} · {label(r)}")
+    year=r['year'].split('.')[0] if r['year'] and r['category']!='Talk' else ''
+    st.markdown('**'+r['title']+(' ('+year+')' if year else '')+'**'+(' · Talk' if r['category']=='Talk' else ''));st.caption(f"Festival Dec {int(r['date'][-2:])} · {label(r)}")
     a,b=st.columns(2)
     inwatch=r['film_id'] in state['watchlist']
     if a.button('Remove bookmark' if inwatch else '♡ Watchlist',key=prefix+'w'+r['id'],use_container_width=True):
@@ -68,7 +69,6 @@ def screening(r,prefix):
     if b.button('Remove screening' if planned else '+ My schedule',key=prefix+'s'+r['id'],use_container_width=True):
         if planned:state['schedule'].remove(r['id']);save();st.rerun()
         else:act(r)
-    if r['note']:st.caption(r['note'])
     st.divider()
 st.title('🎬 IFFK Planner');st.caption('30th IFFK · 12–19 December 2025 · Thiruvananthapuram · Festival days: 7 AM to 6:59 AM')
 if not uid:st.caption('Guest mode: changes stay in this browser session. Export a backup to retain or transfer them.')
@@ -87,7 +87,7 @@ if page=='Festival':
 elif page=='Watchlist':
     st.caption(f"{len(state['watchlist'])} films")
     for fid in sorted(state['watchlist'],key=lambda k:films[k][0]['title'].casefold()):
-        group=films[fid]; title=group[0]['title'];scheduled=any(r['id'] in state['schedule'] for r in group)
+        group=films[fid]; title=group[0]['title']; year=group[0]['year'].split('.')[0] if group[0]['year'] and group[0]['category']!='Talk' else ''; title+=(' ('+year+')' if year else '');scheduled=any(r['id'] in state['schedule'] for r in group)
         with st.expander(title+(' · Scheduled' if scheduled else ''),expanded=False):
             opts=['Must watch','High','Medium','Low']; val=st.selectbox('Priority',opts,index=opts.index(state['watchlist'][fid]),key='priority'+fid)
             watched=st.checkbox('Attended' if group[0]['category']=='Talk' else 'Watched',value=fid in state['watched'],key='watched'+fid)
