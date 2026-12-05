@@ -1,6 +1,7 @@
 import fitz, re, csv, sys, unicodedata
 from datetime import datetime,timedelta
 from pathlib import Path
+from planner import festival_date, festival_day
 from difflib import SequenceMatcher
 VENUES=['Kairali','Sree','Nila','Kalabhavan','Tagore','Nishagandhi','Ariesplex 1','Ariesplex 4','Ariesplex 6','New Theatre 1','New Theatre 2','New Theatre 3','Ajantha','Sree Padmanabha','Kripa 1']
 def clean(s): return ' '.join(s.split())
@@ -53,6 +54,15 @@ def extract(path):
    for j,(title,clock) in enumerate([('Meet the Director','11:00 AM'),('Open Forum','5:00 PM')]):
     date=f'2025-12-{day+11:02}';start=datetime.strptime(date+' '+clock,'%Y-%m-%d %I:%M %p')
     rows.append(dict(id=f'd{day:02}-talk{j}',day=day,date=date,title=title,venue='Tagore Premises',start=start.isoformat(),end=(start+timedelta(hours=1)).isoformat(),runtime=60,year='',director='',category='Talk',note='',source_text=title+' @ Tagore Premises'))
+ # Apply confirmed screening corrections before deriving festival dates.
+ corrections={'d03-29':'2025-12-15T00:00:00','d07-41':'2025-12-18T12:15:00','d05-29':'2025-12-18T00:00:00'}
+ for row in rows:
+  if row['id'] in corrections:
+   row['start']=corrections[row['id']]
+   row['end']=(datetime.fromisoformat(row['start'])+timedelta(minutes=row['runtime'])).isoformat()
+   row['note']='User-corrected screening date/time.'
+  row['date']=festival_date(row['start'])
+  row['day']=festival_day(row['start'])
  # group by normalized primary title; near matches only when same runtime and year
  groups=[]
  old_path=Path(__file__).parent/'data/screenings.csv'
