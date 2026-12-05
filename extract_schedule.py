@@ -54,6 +54,11 @@ def extract(path):
    for j,(title,clock) in enumerate([('Meet the Director','11:00 AM'),('Open Forum','5:00 PM')]):
     date=f'2025-12-{day+11:02}';start=datetime.strptime(date+' '+clock,'%Y-%m-%d %I:%M %p')
     rows.append(dict(id=f'd{day:02}-talk{j}',day=day,date=date,title=title,venue='Tagore Premises',start=start.isoformat(),end=(start+timedelta(hours=1)).isoformat(),runtime=60,year='',director='',category='Talk',note='',source_text=title+' @ Tagore Premises'))
+ # Verified fallback metadata for films with missing years; preserve official runtimes.
+ # Source: https://letterboxd.com/film/the-mysterious-gaze-of-the-flamingo/
+ for row in rows:
+  if not row['year'] and norm(row['title'].split('/')[0])==norm('The Mysterious Gaze of the Flamingo'):
+   row['year']='2025'; row['note']='Release year verified from Letterboxd.'
  # Apply confirmed screening corrections before deriving festival dates.
  corrections={'d03-29':'2025-12-15T00:00:00','d07-41':'2025-12-18T12:15:00','d05-29':'2025-12-18T00:00:00'}
  for row in rows:
