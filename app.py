@@ -4,9 +4,8 @@ from urllib.error import HTTPError, URLError
 from github_storage import GitHubPlanStore, StorageConflict
 from pathlib import Path
 from datetime import datetime
-from concurrent.futures import ThreadPoolExecutor
 from html import escape
-from film_metadata import resolve
+from urllib.parse import quote, urlencode
 from categories import CATEGORY_NAMES, assign_categories, matches
 import streamlit as st
 from planner import add_screening, festival_date, festival_day
@@ -99,25 +98,27 @@ def act(r):
     st.session_state.undo=list(state['schedule']); removed=add_screening(state,r,by_id);save()
     st.session_state.notice=('Replaced: '+', '.join(by_id[i]['title'] for i in removed) if removed else 'Added: '+r['title'])
     st.rerun()
-@st.cache_data(ttl=86400, show_spinner=False)
-def fetch_batch(keys):
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        return dict(zip(keys,pool.map(lambda k: resolve(*k),keys)))
+@st.cache_data
+def load_metadata():
+    path=ROOT/'data/film_metadata.csv'
+    if not path.exists(): return {}
+    with path.open(encoding='utf-8',newline='') as f:
+        return {r['film_id']:r for r in csv.DictReader(f)}
 
+catalogue=load_metadata()
 def preload(records):
-    if 'film_metadata' not in st.session_state: st.session_state.film_metadata={}
-    cache=st.session_state.film_metadata
-    keys=tuple(sorted({(r['title'],r['year'].split('.')[0]) for r in records if r['category']!='Talk'}-cache.keys()))
-    if keys:
-        with st.spinner('Loading film artwork...'):
-            cache.update(fetch_batch(keys))
-    return cache
+    return catalogue
 
-def metadata(title, year):
-    return fetch_batch(((title,year),))[(title,year)]
+def metadata(r, year):
+    row=catalogue.get(r['film_id'],{})
+    query=r['title'].split('/')[0].strip()+(' '+year if year else '')
+    return {'imdb':row.get('imdb_url') or 'https://www.imdb.com/find/?'+urlencode({'q':query,'s':'tt'}),
+            'letterboxd':row.get('letterboxd_url') or 'https://letterboxd.com/search/films/'+quote(query,safe='')+'/',
+            'poster':row.get('poster_url',''),
+            'matched':bool(row.get('imdb_url') and row.get('letterboxd_url'))}
 
 def film_card(r, year, caption):
-    info=film_info.get((r['title'],year)) or metadata(r['title'],year)
+    info=metadata(r,year)
     title=escape(r['title']+(' ('+year+')' if year else ''))
     imdb=escape(info['imdb'],quote=True)
     letterboxd=escape(info['letterboxd'],quote=True)
@@ -229,4 +230,14 @@ else:
                 if i in by_id:add_screening(new,by_id[i],by_id)
             state.clear();state.update(new);save();st.rerun()
         except Exception as e:st.error(f'Invalid backup: {e}')
+    st.subheader('Film metadata audit')
+    audit_path=ROOT/'data/metadata_audit.csv'
+    if audit_path.exists():
+        with audit_path.open(encoding='utf-8',newline='') as f:
+            missing=list(csv.DictReader(f))
+        pending=sum(r.get('match_status')=='pending' for r in missing)
+        st.caption(f'{len(catalogue)} films · {pending} pending audit · {len(missing)-pending} with missing metadata')
+        st.download_button('Download metadata catalogue',(ROOT/'data/film_metadata.csv').read_bytes(),'film_metadata.csv')
+        st.download_button('Download missing metadata report',audit_path.read_bytes(),'metadata_audit.csv')
+        st.dataframe([{k:r[k] for k in ('title','year','match_status','missing_fields')} for r in missing],hide_index=True)
     st.subheader('Source data and exceptions');st.download_button('Screening data CSV',(ROOT/'data/screenings.csv').read_bytes(),'screenings.csv');st.download_button('Review exceptions CSV',(ROOT/'data/review.csv').read_bytes(),'review.csv');st.dataframe(list(csv.DictReader((ROOT/'data/review.csv').open(encoding='utf-8'))),hide_index=True)
