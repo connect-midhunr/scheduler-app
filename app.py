@@ -13,7 +13,6 @@ import streamlit as st
 from planner import add_screening, festival_date, festival_day
 st.set_page_config(page_title='IFFK Planner',page_icon='🎬',layout='centered')
 ROOT=Path(__file__).parent
-@st.cache_data
 def load():
     with (ROOT/'data/screenings.csv').open(encoding='utf-8') as f:
         records=list(csv.DictReader(f))
@@ -100,7 +99,6 @@ def act(r):
     st.session_state.undo=list(state['schedule']); removed=add_screening(state,r,by_id);save()
     st.session_state.notice=('Replaced: '+', '.join(by_id[i]['title'] for i in removed) if removed else 'Added: '+r['title'])
     st.rerun()
-@st.cache_data
 def load_metadata():
     path=ROOT/'data/film_metadata.csv'
     if not path.exists(): return {}
