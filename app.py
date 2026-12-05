@@ -260,13 +260,40 @@ else:
             state.clear();state.update(new);save();st.rerun()
         except Exception as e:st.error(f'Invalid backup: {e}')
     st.subheader('Film metadata audit')
-    audit_path=ROOT/'data/metadata_audit.csv'
-    if audit_path.exists():
-        with audit_path.open(encoding='utf-8',newline='') as f:
-            missing=list(csv.DictReader(f))
-        pending=sum(r.get('match_status')=='pending' for r in missing)
-        st.caption(f'{len(catalogue)} films · {pending} pending audit · {len(missing)-pending} with missing metadata')
-        st.download_button('Download metadata catalogue',(ROOT/'data/film_metadata.csv').read_bytes(),'film_metadata.csv')
-        st.download_button('Download missing metadata report',audit_path.read_bytes(),'metadata_audit.csv')
-        st.dataframe([{k:r[k] for k in ('title','year','match_status','missing_fields')} for r in missing],hide_index=True)
+    st.caption('Checks the same lookup results used by the film cards. Talks are excluded.')
+    representatives=[group[0] for group in films.values() if group[0]['category']!='Talk']
+    if st.button('Audit all films'):
+        preload(representatives)
+    live=st.session_state.get('live_film_metadata',{})
+    audit=[]
+    pending=0
+    complete=0
+    for r in representatives:
+        fid=r['film_id']
+        stored=catalogue.get(fid,{})
+        if fid not in live and not all(stored.get(k) for k in ('imdb_url','letterboxd_url','poster_url')):
+            if stored.get('match_status') in (None,'pending'):
+                pending+=1
+                continue
+        info=metadata(r,r['year'].split('.')[0])
+        missing=[]
+        if not info['poster']: missing.append('Thumbnail')
+        if '/find/?' in info['imdb']: missing.append('IMDb direct link')
+        if '/search/films/' in info['letterboxd']: missing.append('Letterboxd direct link')
+        if missing:
+            audit.append({'film_id':fid,'title':r['title'],'year':r['year'].split('.')[0],
+                          'missing_fields':', '.join(missing),'imdb_url':info['imdb'],
+                          'letterboxd_url':info['letterboxd'],'poster_url':info['poster']})
+        else: complete+=1
+    st.caption(f'{len(representatives)} films · {complete} complete · {len(audit)} incomplete · {pending} not checked')
+    if audit:
+        audit.sort(key=lambda r:r['title'].casefold())
+        st.dataframe([{k:r[k] for k in ('title','year','missing_fields')} for r in audit],hide_index=True)
+        import io
+        output=io.StringIO()
+        writer=csv.DictWriter(output,fieldnames=list(audit[0]))
+        writer.writeheader();writer.writerows(audit)
+        st.download_button('Download missing metadata report',output.getvalue(),'metadata_audit.csv','text/csv')
+    elif not pending: st.success('Every film has a poster URL and direct links.')
+    st.caption('A found URL does not guarantee the external website or image will load. Temporary lookup failures may also appear as incomplete.')
     st.subheader('Source data and exceptions');st.download_button('Screening data CSV',(ROOT/'data/screenings.csv').read_bytes(),'screenings.csv');st.download_button('Review exceptions CSV',(ROOT/'data/review.csv').read_bytes(),'review.csv');st.dataframe(list(csv.DictReader((ROOT/'data/review.csv').open(encoding='utf-8'))),hide_index=True)
