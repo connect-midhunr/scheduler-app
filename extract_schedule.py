@@ -59,6 +59,9 @@ def extract(path):
  for row in rows:
   if not row['year'] and norm(row['title'].split('/')[0])==norm('The Mysterious Gaze of the Flamingo'):
    row['year']='2025'; row['note']='Release year verified from Letterboxd.'
+ for row in rows:
+  if norm(row['title'])==norm('Nino') and 'Loquès' in row['director']:
+   row['year']='2025'; row['note']='Release year corrected using official IFFK film page and Letterboxd.'
  # Apply confirmed screening corrections before deriving festival dates.
  corrections={'d03-29':'2025-12-15T00:00:00','d07-41':'2025-12-18T12:15:00','d05-29':'2025-12-18T00:00:00'}
  for row in rows:
