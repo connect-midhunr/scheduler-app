@@ -54,7 +54,7 @@ def save():
         try:client.table('festival_plans').upsert({'user_id':uid,'data':state}).execute()
         except Exception as e:st.error(f'Cloud save failed. Export a backup: {e}')
 def fmt(v):return datetime.fromisoformat(v).strftime('%I:%M %p').lstrip('0')
-def label(r):return f"{fmt(r['start'])} – {fmt(r['end'])} · {r['venue']} · {r['runtime']} min"+(f" · actual date Dec {int(r['start'][8:10])}" if r['start'][:10]!=r['date'] else '')
+def label(r):return f"{fmt(r['start'])} – {fmt(r['end'])} · {r['venue']} · {r['runtime']} min"
 def act(r):
     st.session_state.undo=list(state['schedule']); removed=add_screening(state,r,by_id);save()
     st.session_state.notice=('Replaced: '+', '.join(by_id[i]['title'] for i in removed) if removed else 'Added: '+r['title'])
