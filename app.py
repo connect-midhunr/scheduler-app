@@ -188,7 +188,9 @@ if page=='Festival':
     for r in sorted(subset,key=lambda r:(r['start'],r['venue'])):screening(r,'festival')
 elif page=='Watchlist':
     chosen=category_filter('watch_categories')
-    visible=[fid for fid in state['watchlist'] if fid in films and matches(films[fid][0],chosen)]
+    status=st.radio('Schedule status',['All','Added to Schedule','Yet to Add to Schedule'],horizontal=True,key='watch_schedule_status')
+    scheduled_films={by_id[i]['film_id'] for i in state['schedule'] if i in by_id}
+    visible=[fid for fid in state['watchlist'] if fid in films and matches(films[fid][0],chosen) and (status=='All' or (fid in scheduled_films)==(status=='Added to Schedule'))]
     st.caption(f"{len(visible)} shortlisted programmes")
     film_info=preload([r for fid in visible for r in films[fid]])
     for fid in sorted(visible,key=lambda k:films[k][0]['title'].casefold()):
@@ -205,7 +207,7 @@ elif page=='Watchlist':
             if st.button('Remove film',key='remove'+fid):state['watchlist'].pop(fid);save();st.rerun()
             for r in group:screening(r,'watch')
     if not state['watchlist']:st.info('Bookmark films or talks from the Festival view.')
-    elif not visible:st.info('No shortlisted programmes match the selected categories.')
+    elif not visible:st.info('No shortlisted programmes match the selected filters.')
 elif page=='My schedule':
     selected=sorted([by_id[i] for i in state['schedule']],key=lambda r:r['start']);st.caption(f'{len(selected)} screenings · {sum(int(r["runtime"]) for r in selected)} minutes')
     day=st.selectbox('Day',['All days']+list(range(1,9)),format_func=lambda d:d if isinstance(d,str) else f'Day {d} · Dec {d+11}')
