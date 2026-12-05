@@ -4,6 +4,7 @@ from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from film_metadata import resolve
+from categories import CATEGORY_NAMES, assign_categories, matches
 import streamlit as st
 from planner import add_screening, festival_date, festival_day
 st.set_page_config(page_title='IFFK Planner',page_icon='🎬',layout='centered')
@@ -15,7 +16,7 @@ def load():
     for r in records:
         r['date']=festival_date(r['start'])
         r['day']=str(festival_day(r['start']))
-    return records
+    return assign_categories(records)
 rows=load(); by_id={r['id']:r for r in rows}; films={}
 for r in rows:films.setdefault(r['film_id'],[]).append(r)
 for group in films.values():group.sort(key=lambda r:r['start'])
@@ -84,8 +85,14 @@ def film_card(r, year, caption):
     poster=escape(info['poster'],quote=True)
     artwork=(f'<img src="{poster}" alt="{title} poster" loading="lazy" style="width:76px;height:112px;object-fit:cover;border-radius:6px;display:block;background:#444" />'
              if poster else '<span style="display:flex;width:76px;height:112px;align-items:center;justify-content:center;border:1px solid #888;border-radius:6px;font-size:27px">🎬</span>')
+    category_text=escape(' · '.join(r['category_names']))
     hint='' if info['matched'] else '<div style="font-size:.75em;opacity:.7">Exact match unavailable · links open search</div>'
-    st.markdown(f'<div style="display:flex;gap:12px;align-items:flex-start;margin:4px 0 10px"><a href="{letterboxd}" target="_blank" rel="noopener noreferrer" title="Open Letterboxd">{artwork}</a><div style="min-width:0;flex:1"><a href="{imdb}" target="_blank" rel="noopener noreferrer" style="font-weight:650;text-decoration:none;overflow-wrap:anywhere">{title}</a><div style="font-size:.85em;opacity:.8;margin-top:5px">{escape(caption)}</div>{hint}</div></div>',unsafe_allow_html=True)
+    st.markdown(f'<div style="display:flex;gap:12px;align-items:flex-start;margin:4px 0 10px"><a href="{letterboxd}" target="_blank" rel="noopener noreferrer" title="Open Letterboxd">{artwork}</a><div style="min-width:0;flex:1"><a href="{imdb}" target="_blank" rel="noopener noreferrer" style="font-weight:650;text-decoration:none;overflow-wrap:anywhere">{title}</a><div style="font-size:.85em;opacity:.8;margin-top:5px">{escape(caption)}</div><div style="font-size:.8em;margin-top:4px;opacity:.85">{category_text}</div>{hint}</div></div>',unsafe_allow_html=True)
+
+category_options=list(CATEGORY_NAMES.values())
+category_options+=sorted({name for r in rows for name in r['category_names']}-set(category_options))
+def category_filter(key):
+    return st.multiselect('Categories',category_options,key=key,placeholder='All categories')
 
 film_info={}
 def screening(r,prefix):
@@ -114,19 +121,23 @@ if 'undo' in st.session_state and st.button('Undo last addition'):
     state['schedule']=st.session_state.pop('undo');save();st.rerun()
 page=st.radio('View',['Festival','Watchlist','My schedule','Data & backup'],horizontal=True,label_visibility='collapsed')
 if page=='Festival':
-    day=st.selectbox('Festival day',range(1,9),format_func=lambda d:f'Day {d} · Dec {d+11}')
+    day=st.selectbox('Festival day',['All days']+list(range(1,9)),index=1,format_func=lambda d:d if isinstance(d,str) else f'Day {d} · Dec {d+11}')
+    chosen=category_filter('festival_categories')
     venue=st.selectbox('Venue',['All venues']+sorted({r['venue'] for r in rows}))
     kind=st.selectbox('Programme type',['All programmes','Films','Talks']); query=st.text_input('Search film, talk or director'); only=st.checkbox('Watchlist only')
-    subset=[r for r in rows if int(r['day'])==day and (venue=='All venues' or r['venue']==venue) and query.casefold() in (r['title']+' '+r['director']).casefold() and (not only or r['film_id'] in state['watchlist']) and (kind=='All programmes' or (r['category']=='Talk')==(kind=='Talks'))]
+    subset=[r for r in rows if (day=='All days' or int(r['day'])==day) and matches(r,chosen) and (venue=='All venues' or r['venue']==venue) and query.casefold() in (r['title']+' '+r['director']).casefold() and (not only or r['film_id'] in state['watchlist']) and (kind=='All programmes' or (r['category']=='Talk')==(kind=='Talks'))]
     st.caption(f'{len(subset)} programmes')
     film_info=preload(subset)
     for r in sorted(subset,key=lambda r:(r['start'],r['venue'])):screening(r,'festival')
 elif page=='Watchlist':
-    st.caption(f"{len(state['watchlist'])} films")
-    film_info=preload([r for fid in state['watchlist'] for r in films.get(fid,[])])
-    for fid in sorted(state['watchlist'],key=lambda k:films[k][0]['title'].casefold()):
+    chosen=category_filter('watch_categories')
+    visible=[fid for fid in state['watchlist'] if fid in films and matches(films[fid][0],chosen)]
+    st.caption(f"{len(visible)} shortlisted programmes")
+    film_info=preload([r for fid in visible for r in films[fid]])
+    for fid in sorted(visible,key=lambda k:films[k][0]['title'].casefold()):
         group=films[fid]; title=group[0]['title']; year=group[0]['year'].split('.')[0] if group[0]['year'] and group[0]['category']!='Talk' else ''; title+=(' ('+year+')' if year else '');scheduled=any(r['id'] in state['schedule'] for r in group)
         with st.expander(title+(' · Scheduled' if scheduled else ''),expanded=False):
+            st.caption(' · '.join(group[0]['category_names']))
             opts=['Must watch','High','Medium','Low']; val=st.selectbox('Priority',opts,index=opts.index(state['watchlist'][fid]),key='priority'+fid)
             watched=st.checkbox('Attended' if group[0]['category']=='Talk' else 'Watched',value=fid in state['watched'],key='watched'+fid)
             if val!=state['watchlist'][fid] or watched!=(fid in state['watched']):
@@ -137,17 +148,20 @@ elif page=='Watchlist':
             if st.button('Remove film',key='remove'+fid):state['watchlist'].pop(fid);save();st.rerun()
             for r in group:screening(r,'watch')
     if not state['watchlist']:st.info('Bookmark films or talks from the Festival view.')
+    elif not visible:st.info('No shortlisted programmes match the selected categories.')
 elif page=='My schedule':
     selected=sorted([by_id[i] for i in state['schedule']],key=lambda r:r['start']);st.caption(f'{len(selected)} screenings · {sum(int(r["runtime"]) for r in selected)} minutes')
     day=st.selectbox('Day',['All days']+list(range(1,9)),format_func=lambda d:d if isinstance(d,str) else f'Day {d} · Dec {d+11}')
-    film_info=preload([r for r in selected if day=='All days' or int(r['day'])==day])
+    chosen=category_filter('plan_categories')
+    film_info=preload([r for r in selected if (day=='All days' or int(r['day'])==day) and matches(r,chosen)])
     prev=None
     for r in selected:
         if day!='All days' and int(r['day'])!=day:continue
-        if prev and prev['date']==r['date']:
+        if matches(r,chosen) and prev and prev['date']==r['date']:
             gap=int((datetime.fromisoformat(r['start'])-datetime.fromisoformat(prev['end'])).total_seconds()/60)
             st.caption(f'Break: {gap} min'+(' · Check travel time between venues' if prev['venue']!=r['venue'] and gap<30 else ''))
-        screening(r,'plan');prev=r
+        if matches(r,chosen):screening(r,'plan')
+        prev=r
     if not selected:st.info('Add screenings from Festival or Watchlist. New selections automatically replace overlapping screenings.')
 else:
     st.subheader('Backup and restore');st.download_button('Export my plan',json.dumps(state,ensure_ascii=False,indent=2),'iffk-plan.json','application/json')
