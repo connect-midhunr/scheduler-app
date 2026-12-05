@@ -1,9 +1,10 @@
 {
   "watchlist": {
-    "f009": "Medium"
+    "f009": "Medium",
+    "f007": "Medium"
   },
   "schedule": [
-    "d01-20"
+    "d01-15"
   ],
   "watched": []
 }
