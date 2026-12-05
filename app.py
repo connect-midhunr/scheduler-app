@@ -108,12 +108,12 @@ def load_metadata():
 catalogue=load_metadata()
 
 @st.cache_data(ttl=86400,show_spinner=False)
-def resolve_batch(keys):
+def resolve_batch(keys, matcher_version='approx-v2'):
     with ThreadPoolExecutor(max_workers=6) as pool:
         return dict(zip((k[0] for k in keys),pool.map(lambda k: resolve(k[1],k[2]),keys)))
 
 def preload(records):
-    cache=st.session_state.setdefault('live_film_metadata',{})
+    cache=st.session_state.setdefault('live_film_metadata_v2',{})
     pending={}
     for r in records:
         if r['category']=='Talk': continue
@@ -128,7 +128,7 @@ def preload(records):
 
 def metadata(r, year):
     row=catalogue.get(r['film_id'],{})
-    live=st.session_state.get('live_film_metadata',{}).get(r['film_id'],{})
+    live=st.session_state.get('live_film_metadata_v2',{}).get(r['film_id'],{})
     query=r['title'].split('/')[0].strip()+(' '+year if year else '')
     imdb=row.get('imdb_url') or (live.get('imdb') if live.get('matched') else '')
     letterboxd=row.get('letterboxd_url') or (live.get('letterboxd') if live.get('matched') else '')
@@ -261,8 +261,10 @@ else:
     st.caption('Checks the same lookup results used by the film cards. Talks are excluded.')
     representatives=[group[0] for group in films.values() if group[0]['category']!='Talk']
     if st.button('Audit all films'):
+        st.session_state.pop('live_film_metadata_v2',None)
+        resolve_batch.clear()
         preload(representatives)
-    live=st.session_state.get('live_film_metadata',{})
+    live=st.session_state.get('live_film_metadata_v2',{})
     audit=[]
     pending=0
     complete=0
