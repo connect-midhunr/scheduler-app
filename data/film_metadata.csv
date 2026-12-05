@@ -6,7 +6,7 @@ film_id,title,year,imdb_id,imdb_url,letterboxd_url,poster_url,match_status
 "f005","Alexandria Again and Forever/ Iskandria Kaman wa Kaman","1989","","","","","pending"
 "f006","The Blue Trail /O Último Azul","2025","","","","","pending"
 "f007","The Virgin of the Quarry Lake/ La virgen de la tosquera","2025","","","","","pending"
-"f008","Nino","2024","","","","","pending"
+"f008","Nino","2025","tt35519445","https://www.imdb.com/title/tt35519445/","https://letterboxd.com/film/nino-2025/","https://images.squarespace-cdn.com/content/v1/5835d4999f74564580659c0d/9d170c09-ded3-4136-ba3d-dd0a58ef9222/Affiche%2BNINO.jpg","matched"
 "f009","Beef/Ruido","2025","","","","","pending"
 "f010","Chopin, a Sonata in Paris/ Chopin, Chopin!","2025","","","","","pending"
 "f011","Palestine 36","2025","","","","","pending"
