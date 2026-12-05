@@ -1,4 +1,6 @@
-import json,csv,os
+import json,csv,os,hmac
+from copy import deepcopy
+from github_storage import GitHubPlanStore, StorageConflict
 from pathlib import Path
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
@@ -22,38 +24,65 @@ for r in rows:films.setdefault(r['film_id'],[]).append(r)
 for group in films.values():group.sort(key=lambda r:r['start'])
 def blank():return {'watchlist':{},'schedule':[],'watched':[]}
 if 'plan' not in st.session_state:st.session_state.plan=blank()
-# Optional persistent, authenticated cross-device storage.
-client=None; uid=None
-try: cfg=st.secrets.get('supabase',{})
-except Exception:cfg={}
-if cfg:
-    from supabase import create_client
-    if 'db' not in st.session_state:st.session_state.db=create_client(cfg['url'],cfg['key'])
-    client=st.session_state.db
-    with st.sidebar:
-        st.header('Account')
-        if 'uid' not in st.session_state:
-            with st.form('login'):
-                email=st.text_input('Email'); password=st.text_input('Password',type='password'); login=st.form_submit_button('Sign in'); signup=st.form_submit_button('Create account')
-            if login or signup:
-                try:
-                    result=(client.auth.sign_in_with_password if login else client.auth.sign_up)({'email':email,'password':password})
-                    if result.session:
-                        st.session_state.uid=result.user.id
-                        saved=client.table('festival_plans').select('data').eq('user_id',result.user.id).execute().data
-                        st.session_state.plan=saved[0]['data'] if saved else blank();st.rerun()
-                    else:st.info('Check your email to confirm your account, then sign in.')
-                except Exception as e:st.error(str(e))
-        else:
-            uid=st.session_state.uid
-            if st.button('Sign out'):
-                client.auth.sign_out();del st.session_state.uid;st.session_state.plan=blank();st.session_state.pop('undo',None);st.rerun()
+# A single shared plan. Public repository data is readable by everyone,
+# but the deployed application requires a password before granting write access.
+try: cfg=st.secrets.get('github',{})
+except Exception: cfg={}
+store=None
+if cfg.get('token'):
+    if not cfg.get('app_password'):
+        st.error('Set github.app_password in Streamlit Secrets before enabling repository writes.')
+        st.stop()
+    if not st.session_state.get('planner_authenticated'):
+        st.title('🎬 IFFK Planner')
+        with st.form('planner_login'):
+            password=st.text_input('Planner password',type='password')
+            submitted=st.form_submit_button('Unlock planner')
+        if submitted:
+            if hmac.compare_digest(password.encode('utf-8'),str(cfg['app_password']).encode('utf-8')):
+                st.session_state.planner_authenticated=True
+                st.rerun()
+            else: st.error('Incorrect password.')
+        st.stop()
+    store=GitHubPlanStore(cfg['token'],cfg.get('repository','connect-midhunr/scheduler-app'),
+                          cfg.get('branch','main'),cfg.get('file_path','data/personal_plan.json'))
+
+def load_remote():
+    plan,sha=store.load()
+    # Preserve the stored IDs; ignore only obsolete IDs when rendering.
+    plan['schedule']=[i for i in plan['schedule'] if i in by_id]
+    plan['watchlist']={k:v for k,v in plan['watchlist'].items() if k in films and v in ('Must watch','High','Medium','Low')}
+    plan['watched']=[k for k in plan['watched'] if k in films]
+    st.session_state.plan=plan
+    st.session_state.remote_sha=sha
+    st.session_state.saved_plan=deepcopy(plan)
+    st.session_state.pop('save_error',None)
+    st.session_state.pop('undo',None)
+    for k in list(st.session_state):
+        if k.startswith(('priority','watched')): del st.session_state[k]
+
+if store and 'remote_sha' not in st.session_state:
+    try: load_remote()
+    except Exception:
+        st.error('Could not load the GitHub plan. Check the token, branch and file path, then refresh. No data has been overwritten.')
+        st.stop()
 state=st.session_state.plan
 
 def save():
-    if uid:
-        try:client.table('festival_plans').upsert({'user_id':uid,'data':state}).execute()
-        except Exception as e:st.error(f'Cloud save failed. Export a backup: {e}')
+    if not store: return
+    if state==st.session_state.saved_plan:
+        st.session_state.pop('save_error',None)
+        return
+    try:
+        st.session_state.remote_sha=store.save(state,st.session_state.remote_sha)
+        st.session_state.saved_plan=deepcopy(state)
+        st.session_state.pop('save_error',None)
+        st.session_state.save_notice='Saved to GitHub.'
+    except StorageConflict:
+        st.session_state.save_error='The GitHub plan changed or the write was rejected. Export your unsaved plan before reloading the latest version.'
+    except Exception:
+        st.session_state.save_error='GitHub save failed. Your changes remain in this session; retry or export a backup.'
+
 def fmt(v):return datetime.fromisoformat(v).strftime('%I:%M %p').lstrip('0')
 def label(r):return f"{fmt(r['start'])} – {fmt(r['end'])} · {r['venue']} · {r['runtime']} min"
 def act(r):
@@ -114,7 +143,25 @@ def screening(r,prefix):
         else:act(r)
     st.divider()
 st.title('🎬 IFFK Planner');st.caption('30th IFFK · 12–19 December 2025 · Thiruvananthapuram · Festival days: 7 AM to 6:59 AM')
-if not uid:st.caption('Guest mode: changes stay in this browser session. Export a backup to retain or transfer them.')
+if not store:
+    st.warning('Guest mode: configure GitHub Secrets to retain your plan. Export a backup before leaving.')
+else:
+    st.caption('GitHub storage · shared public plan')
+    if st.session_state.get('save_notice'):
+        st.success(st.session_state.pop('save_notice'))
+    if st.session_state.get('save_error'):
+        st.error(st.session_state.save_error)
+        if st.button('Retry save'): save();st.rerun()
+        st.download_button('Export unsaved plan',json.dumps(state,ensure_ascii=False,indent=2),'iffk-unsaved.json','application/json')
+    with st.sidebar:
+        st.caption('GitHub storage')
+        dirty=state!=st.session_state.saved_plan
+        if st.button('Reload saved plan'+(' (discard unsaved changes)' if dirty else '')):
+            try: load_remote();st.rerun()
+            except Exception: st.error('Reload failed. Local changes have been retained.')
+        if st.button('Lock planner',disabled=dirty):
+            for k in list(st.session_state): del st.session_state[k]
+            st.rerun()
 if st.session_state.get('notice'):
     st.info(st.session_state.pop('notice'))
 if 'undo' in st.session_state and st.button('Undo last addition'):
