@@ -230,7 +230,12 @@ elif page=='Films':
         if schedule_status!='All' and (fid in scheduled_films)!=(schedule_status=='Added to Schedule'): continue
         showtimes=[r for r in group if (day=='All days' or int(r['day'])==day) and (venue=='All venues' or r['venue']==venue)]
         if showtimes: visible.append((fid,first,showtimes))
-    visible.sort(key=lambda item:item[1]['title'].casefold())
+    category_rank={code:i for i,code in enumerate(CATEGORY_NAMES)}
+    def film_group(first):
+        codes=first['category_codes']
+        eligible=[code for code in codes if not chosen or CATEGORY_NAMES.get(code,'Unclassified ('+code+')') in chosen]
+        return min(eligible or codes,key=lambda code:(category_rank.get(code,len(category_rank)),code))
+    visible.sort(key=lambda item:(category_rank.get(film_group(item[1]),len(category_rank)),film_group(item[1]),item[1]['title'].casefold()))
     st.caption(f'{len(visible)} films')
     if not visible: st.info('No films match the selected filters.')
     else:
@@ -239,7 +244,12 @@ elif page=='Films':
         page_number=st.selectbox('Results page',list(range(1,page_count+1)),key='films_results_page') if page_count>1 else 1
         displayed=visible[(page_number-1)*page_size:page_number*page_size]
         preload([first for _,first,_ in displayed])
+        previous_group=None
         for fid,first,showtimes in displayed:
+            group_code=film_group(first)
+            if group_code!=previous_group:
+                st.subheader(CATEGORY_NAMES.get(group_code,'Unclassified ('+group_code+')'))
+                previous_group=group_code
             year=first['year'].split('.')[0]
             film_card(first,year,f"{first['runtime']} min"+(' · '+first['director'] if first['director'] else ''))
             def showtime_label(sid):
