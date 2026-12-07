@@ -201,7 +201,7 @@ if st.session_state.get('notice'):
     st.info(st.session_state.pop('notice'))
 if 'undo' in st.session_state and st.button('Undo last addition'):
     state['schedule']=st.session_state.pop('undo');save();st.rerun()
-page=st.radio('View',['Festival','Watchlist','My schedule','Data & backup'],horizontal=True,label_visibility='collapsed')
+page=st.radio('View',['Festival','Films','Watchlist','My schedule','Data & backup'],horizontal=True,label_visibility='collapsed')
 if page=='Festival':
     day=st.selectbox('Day',['All days']+list(range(1,9)),index=1,format_func=lambda d:d if isinstance(d,str) else f'Day {d} · Dec {d+11}')
     chosen=category_filter('festival_categories')
@@ -211,6 +211,53 @@ if page=='Festival':
     st.caption(f'{len(subset)} programmes')
     film_info=preload(subset)
     for r in sorted(subset,key=lambda r:(r['start'],r['venue'])):screening(r,'festival')
+elif page=='Films':
+    chosen=category_filter('films_categories')
+    query=st.text_input('Search film or director',key='films_query')
+    a,b=st.columns(2)
+    day=a.selectbox('Day',['All days']+sorted({int(r['day']) for r in rows}),format_func=lambda d:d if isinstance(d,str) else f'Day {d} · Dec {d+11}',key='films_day')
+    venue=b.selectbox('Venue',['All venues']+sorted({r['venue'] for r in rows if r['category']!='Talk'}),key='films_venue')
+    a,b=st.columns(2)
+    watch_status=a.selectbox('Watchlist status',['All','In Watchlist','Not in Watchlist'],key='films_watch_status')
+    schedule_status=b.selectbox('Schedule status',['All','Added to Schedule','Yet to Add to Schedule'],key='films_schedule_status')
+    scheduled_films={by_id[i]['film_id'] for i in state['schedule'] if i in by_id}
+    visible=[]
+    for fid,group in films.items():
+        first=group[0]
+        if first['category']=='Talk' or not matches(first,chosen): continue
+        if query.strip().casefold() not in (first['title']+' '+first['director']).casefold(): continue
+        if watch_status!='All' and (fid in state['watchlist'])!=(watch_status=='In Watchlist'): continue
+        if schedule_status!='All' and (fid in scheduled_films)!=(schedule_status=='Added to Schedule'): continue
+        showtimes=[r for r in group if (day=='All days' or int(r['day'])==day) and (venue=='All venues' or r['venue']==venue)]
+        if showtimes: visible.append((fid,first,showtimes))
+    visible.sort(key=lambda item:item[1]['title'].casefold())
+    st.caption(f'{len(visible)} films')
+    if not visible: st.info('No films match the selected filters.')
+    else:
+        page_size=20
+        page_count=(len(visible)+page_size-1)//page_size
+        page_number=st.selectbox('Results page',list(range(1,page_count+1)),key='films_results_page') if page_count>1 else 1
+        displayed=visible[(page_number-1)*page_size:page_number*page_size]
+        preload([first for _,first,_ in displayed])
+        for fid,first,showtimes in displayed:
+            year=first['year'].split('.')[0]
+            film_card(first,year,f"{first['runtime']} min"+(' · '+first['director'] if first['director'] else ''))
+            def showtime_label(sid):
+                r=by_id[sid]
+                return f"Dec {int(r['date'][-2:])} · {fmt(r['start'])} – {fmt(r['end'])} · {r['venue']}"+(' · Added' if sid in state['schedule'] else '')
+            options=[r['id'] for r in showtimes]
+            selected_id=st.radio('Showtimes',options,format_func=showtime_label,key='films_showtime_'+fid)
+            inwatch=fid in state['watchlist']
+            planned=selected_id in state['schedule']
+            a,b=st.columns(2)
+            if a.button('Remove bookmark' if inwatch else '♡ Watchlist',key='films_watch_'+fid,use_container_width=True):
+                if inwatch: state['watchlist'].pop(fid,None)
+                else: state['watchlist'][fid]='Medium'
+                save();st.rerun()
+            if b.button('Remove screening' if planned else '+ My schedule',key='films_schedule_'+fid,use_container_width=True):
+                if planned: state['schedule'].remove(selected_id);save();st.rerun()
+                else: act(by_id[selected_id])
+            st.divider()
 elif page=='Watchlist':
     chosen=category_filter('watch_categories')
     status=st.radio('Schedule status',['All','Added to Schedule','Yet to Add to Schedule'],horizontal=True,key='watch_schedule_status')
@@ -246,7 +293,7 @@ elif page=='My schedule':
             st.caption(f'Break: {gap} min'+(' · Check travel time between venues' if prev['venue']!=r['venue'] and gap<30 else ''))
         if matches(r,chosen):screening(r,'plan')
         prev=r
-    if not selected:st.info('Add screenings from Festival or Watchlist. New selections automatically replace overlapping screenings.')
+    if not selected:st.info('Add screenings from Festival, Films or Watchlist. New selections automatically replace overlapping screenings.')
 else:
     st.subheader('Backup and restore');st.download_button('Export my plan',json.dumps(state,ensure_ascii=False,indent=2),'iffk-plan.json','application/json')
     uploaded=st.file_uploader('Restore a saved plan',type='json')
