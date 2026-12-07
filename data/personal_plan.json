@@ -5,13 +5,15 @@
     "f008": "Medium",
     "f006": "Medium",
     "f011": "Medium",
-    "f054": "Medium"
+    "f054": "Medium",
+    "f080": "Medium"
   },
   "schedule": [
     "d01-15",
     "d01-11",
     "d01-27",
-    "d02-45"
+    "d02-45",
+    "d02-71"
   ],
   "watched": []
 }
