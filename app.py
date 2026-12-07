@@ -8,6 +8,8 @@ from html import escape
 from urllib.parse import quote, urlencode
 from concurrent.futures import ThreadPoolExecutor
 from film_metadata import resolve
+from schedule_export import html_schedule, pdf_schedule
+import streamlit.components.v1 as components
 from categories import CATEGORY_NAMES, assign_categories, matches
 import streamlit as st
 from planner import add_screening, festival_date, festival_day
@@ -159,6 +161,21 @@ category_options+=sorted({name for r in rows for name in r['category_names']}-se
 def category_filter(key):
     return st.multiselect('Categories',category_options,key=key,placeholder='All categories')
 
+def schedule_view(records,name,key):
+    mode=st.radio('Schedule view',['List','HTML timeline'],horizontal=True,key=key+'_view')
+    if not records:
+        if mode=='HTML timeline': st.info('No screenings match the selected filters.')
+        return mode=='List'
+    if mode=='HTML timeline':
+        html=html_schedule(records,name)
+        components.html(html,height=650,scrolling=True)
+        a,b=st.columns(2)
+        a.download_button('Download HTML',html,file_name=key+'_schedule.html',mime='text/html',key=key+'_html')
+        b.download_button('Download PDF',pdf_schedule(records,name),file_name=key+'_schedule.pdf',mime='application/pdf',key=key+'_pdf')
+        return False
+    st.download_button('Download PDF',pdf_schedule(records,name),file_name=key+'_schedule.pdf',mime='application/pdf',key=key+'_pdf_list')
+    return True
+
 film_info={}
 def screening(r,prefix):
     year=r['year'].split('.')[0] if r['year'] and r['category']!='Talk' else ''
@@ -209,8 +226,9 @@ if page=='Festival':
     kind=st.selectbox('Programme type',['All programmes','Films','Talks']); query=st.text_input('Search film, talk or director'); only=st.checkbox('Watchlist only')
     subset=[r for r in rows if (day=='All days' or int(r['day'])==day) and matches(r,chosen) and (venue=='All venues' or r['venue']==venue) and query.casefold() in (r['title']+' '+r['director']).casefold() and (not only or r['film_id'] in state['watchlist']) and (kind=='All programmes' or (r['category']=='Talk')==(kind=='Talks'))]
     st.caption(f'{len(subset)} programmes')
-    film_info=preload(subset)
-    for r in sorted(subset,key=lambda r:(r['start'],r['venue'])):screening(r,'festival')
+    if schedule_view(subset,'Festival Schedule','festival'):
+        film_info=preload(subset)
+        for r in sorted(subset,key=lambda r:(r['start'],r['venue'])):screening(r,'festival')
 elif page=='Films':
     chosen=category_filter('films_categories')
     query=st.text_input('Search film or director',key='films_query')
@@ -294,15 +312,17 @@ elif page=='My schedule':
     selected=sorted([by_id[i] for i in state['schedule']],key=lambda r:r['start']);st.caption(f'{len(selected)} screenings · {sum(int(r["runtime"]) for r in selected)} minutes')
     day=st.selectbox('Day',['All days']+list(range(1,9)),format_func=lambda d:d if isinstance(d,str) else f'Day {d} · Dec {d+11}')
     chosen=category_filter('plan_categories')
-    film_info=preload([r for r in selected if (day=='All days' or int(r['day'])==day) and matches(r,chosen)])
-    prev=None
-    for r in selected:
-        if day!='All days' and int(r['day'])!=day:continue
-        if matches(r,chosen) and prev and prev['date']==r['date']:
-            gap=int((datetime.fromisoformat(r['start'])-datetime.fromisoformat(prev['end'])).total_seconds()/60)
-            st.caption(f'Break: {gap} min'+(' · Check travel time between venues' if prev['venue']!=r['venue'] and gap<30 else ''))
-        if matches(r,chosen):screening(r,'plan')
-        prev=r
+    filtered=[r for r in selected if (day=='All days' or int(r['day'])==day) and matches(r,chosen)]
+    if schedule_view(filtered,'My Schedule','personal'):
+        film_info=preload([r for r in selected if (day=='All days' or int(r['day'])==day) and matches(r,chosen)])
+        prev=None
+        for r in selected:
+            if day!='All days' and int(r['day'])!=day:continue
+            if matches(r,chosen) and prev and prev['date']==r['date']:
+                gap=int((datetime.fromisoformat(r['start'])-datetime.fromisoformat(prev['end'])).total_seconds()/60)
+                st.caption(f'Break: {gap} min'+(' · Check travel time between venues' if prev['venue']!=r['venue'] and gap<30 else ''))
+            if matches(r,chosen):screening(r,'plan')
+            prev=r
     if not selected:st.info('Add screenings from Festival, Films or Watchlist. New selections automatically replace overlapping screenings.')
 else:
     st.subheader('Backup and restore');st.download_button('Export my plan',json.dumps(state,ensure_ascii=False,indent=2),'iffk-plan.json','application/json')
