@@ -1,4 +1,4 @@
-import json,csv,os,hmac,base64,mimetypes
+import json,csv,os,hmac,base64,mimetypes,zipfile
 from copy import deepcopy
 from urllib.error import HTTPError, URLError
 from github_storage import GitHubPlanStore, StorageConflict
@@ -23,6 +23,32 @@ def load():
 rows=load(); by_id={r['id']:r for r in rows}; films={}
 with (ROOT/'data/films_2026.csv').open(encoding='utf-8-sig',newline='') as f:
     catalogue={r['film_id']:r for r in csv.DictReader(f)}
+POSTER_ARCHIVE=ROOT/'iffk_2026_static_posters_complete.zip'
+@st.cache_data(show_spinner=False)
+def load_static_artwork(archive_path, revision):
+    with zipfile.ZipFile(archive_path) as archive:
+        manifest=json.loads(archive.read('manifest.json'))
+        return {int(item['rank']): {
+            'letterboxd':item['letterboxd_url'],
+            'year':item.get('year',''),
+            'poster':'data:image/jpeg;base64,'+base64.b64encode(archive.read(item['poster'])).decode('ascii')
+        } for item in manifest if item.get('poster')}
+try:
+    static_artwork=load_static_artwork(str(POSTER_ARCHIVE),POSTER_ARCHIVE.stat().st_mtime_ns)
+except (OSError,zipfile.BadZipFile,KeyError,ValueError):
+    static_artwork={}
+    st.warning('Static poster archive could not be loaded.')
+artwork_by_id={}
+for fid,item in catalogue.items():
+    # The catalogue and archive both retain the original Letterboxd list rank.
+    source=item.get('source','')
+    prefix='Saved Letterboxd list #'
+    if source.startswith(prefix) and source[len(prefix):].isdigit():
+        artwork=static_artwork.get(int(source[len(prefix):]),{})
+        if artwork:
+            artwork_by_id[fid]=artwork
+            item['letterboxd_url']=artwork['letterboxd']
+            if not item.get('year'):item['year']=artwork['year']
 for r in rows:films.setdefault(r['film_id'],[]).append(r)
 for group in films.values():group.sort(key=lambda r:r['start'])
 film_index={}
@@ -121,9 +147,9 @@ def preload(records):
 
 def metadata(r,year):
     row=catalogue.get(r['film_id'],{})
-    poster=''
+    poster=artwork_by_id.get(r['film_id'],{}).get('poster','')
     raw=row.get('poster_path','')
-    if raw:
+    if raw and not poster:
         path=(ROOT/raw).resolve()
         if path.is_relative_to((ROOT/'data/posters_2026').resolve()) and path.is_file():
             mime=mimetypes.guess_type(path.name)[0] or 'image/jpeg'
