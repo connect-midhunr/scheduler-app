@@ -221,7 +221,7 @@ if page=='Festival':
         film_info=preload(subset)
         for r in sorted(subset,key=lambda r:(r['start'],r['venue'])):screening(r,'festival')
 elif page=='Films':
-    st.caption('Partial 2026 catalogue · full Letterboxd import pending')
+    st.caption('2026 catalogue · 272 films')
     chosen=category_filter('films_categories')
     query=st.text_input('Search film or director',key='films_query')
     a,b=st.columns(2)
