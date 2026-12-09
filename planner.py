@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 def festival_date(start):
     return (datetime.fromisoformat(start) - timedelta(hours=7)).date().isoformat()
 
-def festival_day(start, first_date='2025-12-12'):
+def festival_day(start, first_date='2026-12-11'):
     return (datetime.fromisoformat(festival_date(start)).date() - datetime.fromisoformat(first_date).date()).days + 1
 
 def overlaps(a,b):
