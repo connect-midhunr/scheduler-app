@@ -1,5 +1,5 @@
 film_id,title,year,director,runtime,category,letterboxd_url,imdb_url,poster_path,source
-"2026-embers","Embers","2026","AoQian Sun","","IC","https://letterboxd.com/film/embers-2026/","","","Saved Letterboxd list #1"
+"2026-embers","Embers","2026","Aoqian Sun","114","IC","https://letterboxd.com/film/embers-2026/","https://www.imdb.com/title/tt38069285/","","Saved Letterboxd list #1"
 "2026-gugu-s-world","Gugu's World","2026","Allan Deberton","","IC","https://letterboxd.com/film/gugus-world/","","","Saved Letterboxd list #2"
 "2026-i-am-mario","I Am Mario","2026","Sharon Kleinberg","","IC","https://letterboxd.com/film/i-am-mario/","","","Saved Letterboxd list #3"
 "2026-silenced-nights","Silenced Nights","2026","Lawrence Fajardo","","IC","https://letterboxd.com/film/silenced-nights/","","","Saved Letterboxd list #4"
@@ -54,7 +54,7 @@ film_id,title,year,director,runtime,category,letterboxd_url,imdb_url,poster_path
 "2026-the-general","The General","1926","","","BK","https://letterboxd.com/film/the-general/","","","Saved Letterboxd list #53"
 "2026-report-to-mother","Report to Mother","1986","","","RC","https://letterboxd.com/film/report-to-mother/","","","Saved Letterboxd list #54"
 "2026-in-which-annie-gives-it-those-ones","In Which Annie Gives It Those Ones","1989","","","RC","https://letterboxd.com/film/in-which-annie-gives-it-those-ones/","","","Saved Letterboxd list #55"
-"2026-fjord","Fjord","2026","Cristian Mungiu","146","FW/OF","https://letterboxd.com/film/fjord-2026/","","","Saved Letterboxd list #56"
+"2026-fjord","Fjord","2026","Cristian Mungiu","146","FW/OF","https://letterboxd.com/film/fjord-2026/","https://www.imdb.com/title/tt35410859/","","Saved Letterboxd list #56"
 "2026-minotaur-2026","Minotaur","2026","","","FW","https://letterboxd.com/film/minotaur-2026/","","","Saved Letterboxd list #57"
 "2026-la-bola-negra","La Bola Negra","2026","","","FW","https://letterboxd.com/film/la-bola-negra/","","","Saved Letterboxd list #58"
 "2026-fatherland-2026","Fatherland","2026","","","FW","https://letterboxd.com/film/fatherland-2026/","","","Saved Letterboxd list #59"
